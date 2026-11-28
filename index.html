@@ -1,0 +1,1424 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1" />
+<meta name="theme-color" content="#070b12" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>篮球计分器</title>
+<style>
+  :root{
+    --bg:#070b12; --panel:#111a26; --panel-2:#182433; --line:#22334a; --line-2:#17212e;
+    --txt:#e8f0fb; --dim:#7b8ea6; --a:#ff6b3d; --b:#3da5ff;
+    --ok:#2fd06b; --warn:#ffcc4d; --bad:#ff5d5d; --r:16px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--txt);overflow:hidden;
+    font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:manipulation;overscroll-behavior:none;
+  }
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+  input,textarea{font-family:inherit}
+
+  .app{
+    display:flex;flex-direction:column;height:100vh;height:100dvh;
+    padding:calc(6px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+            calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+    gap:8px;
+  }
+
+  /* ── 顶栏 ───────────────────────────── */
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 auto}
+  .period{display:flex;align-items:center;gap:2px;background:var(--panel);border-radius:999px;padding:4px}
+  .period button{width:34px;height:34px;border-radius:999px;background:var(--panel-2);font-size:19px;line-height:1;color:var(--dim)}
+  .period button:active{color:var(--txt);transform:scale(.95)}
+  .period b{min-width:4.6em;text-align:center;font-size:13px;font-weight:600;white-space:nowrap}
+
+  .modes{display:flex;background:var(--panel);border-radius:999px;padding:3px;gap:2px;flex:0 0 auto}
+  .modes button{padding:0 11px;height:30px;border-radius:999px;font-size:12.5px;color:var(--dim);white-space:nowrap}
+  .modes button.on{background:var(--panel-2);color:var(--txt);font-weight:600}
+  .more{width:36px;height:36px;border-radius:999px;background:var(--panel);color:var(--dim);font-size:17px;line-height:1;flex:0 0 auto}
+  .more:active{color:var(--txt);background:var(--panel-2)}
+
+  /* ── 简明模式 ───────────────────────── */
+  .board{
+    flex:1 1 auto;min-height:0;display:grid;gap:8px;
+    grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr;
+    grid-template-areas:"clock clock" "a b";
+  }
+  @media (orientation:landscape){
+    .board{grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr;grid-template-areas:"a clock b"}
+  }
+
+  .team{
+    position:relative;display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0;
+    background:linear-gradient(180deg,var(--panel) 0%,#0c1420 100%);
+    border:1px solid var(--line);border-radius:var(--r);padding:8px;overflow:hidden;
+  }
+  .team.a{grid-area:a;--tint:var(--a);--glow:rgba(255,107,61,.35)}
+  .team.b{grid-area:b;--tint:var(--b);--glow:rgba(61,165,255,.35)}
+  .team::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--tint);opacity:.9}
+
+
+  .tname{
+    width:100%;background:transparent;border:0;border-bottom:1px dashed transparent;outline:none;
+    color:var(--dim);text-align:center;font-size:16px;letter-spacing:.06em;padding:1px 6px 3px;
+  }
+  .tname:focus{border-bottom-color:var(--line);color:var(--txt)}
+
+  .score{
+    flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;
+    font-size:clamp(56px,24vmin,230px);font-weight:700;line-height:.85;
+    font-variant-numeric:tabular-nums;text-shadow:0 0 34px var(--glow);
+  }
+  @media (orientation:portrait){ .score{font-size:min(23vw,200px)} }
+  .score.pop{animation:pop .2s ease-out}
+  @keyframes pop{from{transform:scale(1)}45%{transform:scale(1.09)}to{transform:scale(1)}}
+
+  .plus{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex:0 0 auto}
+  .plus button{
+    height:clamp(50px,9vmin,72px);border-radius:13px;background:var(--panel-2);border:1px solid var(--line);
+    font-size:clamp(16px,3.2vmin,23px);font-weight:700;transition:transform .06s ease,background .12s;
+  }
+  @media (orientation:portrait){ .plus button{height:clamp(56px,15vw,84px)} }
+  .plus button:active{transform:scale(.95);background:var(--tint);color:#08101a;border-color:var(--tint)}
+
+  .sub{display:grid;grid-template-columns:auto 1fr;gap:6px;flex:0 0 auto}
+  .minus{
+    height:clamp(40px,6.5vmin,48px);padding:0 12px;border-radius:11px;background:#141d29;
+    border:1px solid var(--line);color:var(--dim);font-size:clamp(13px,2.4vmin,15px);
+  }
+  .minus:active{color:var(--txt);background:#1b2735}
+  .foul{
+    display:flex;align-items:center;justify-content:center;gap:8px;background:#141d29;min-height:clamp(40px,6.5vmin,48px);
+    border:1px solid var(--line);border-radius:11px;font-size:clamp(11px,2.2vmin,13px);color:var(--dim);
+  }
+  .foul b{color:var(--warn);font-size:clamp(14px,2.6vmin,18px);font-variant-numeric:tabular-nums;min-width:1.1em;text-align:center}
+  .foul button{width:32px;height:32px;border-radius:9px;background:var(--panel-2);font-size:16px;line-height:1;flex:0 0 auto}
+
+  .clock{
+    grid-area:clock;min-height:0;min-width:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:8px;
+    background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px;
+  }
+  .time{
+    font-size:clamp(38px,10vw,150px);font-weight:700;line-height:1;
+    font-variant-numeric:tabular-nums;letter-spacing:.01em;text-align:center;
+  }
+  @media (orientation:portrait){ .time{font-size:clamp(38px,13vw,72px)} }
+  .time.low{color:var(--bad);animation:blink 1s steps(2,end) infinite}
+  @keyframes blink{50%{opacity:.4}}
+  .tbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%}
+  .tbtns button{
+    height:clamp(42px,7vmin,54px);border-radius:13px;background:var(--panel-2);border:1px solid var(--line);
+    font-size:clamp(14px,2.6vmin,17px);font-weight:600;transition:transform .06s;
+  }
+  .tbtns button:active{transform:scale(.97)}
+  #btnStart.run{background:#12301f;border-color:#1f5c37;color:var(--ok)}
+  @media (orientation:portrait){
+    .clock{flex-direction:row;justify-content:space-between;padding:6px 10px;gap:10px}
+    .time{flex:0 0 auto}
+    .tbtns{width:auto;grid-template-columns:auto auto}
+    .tbtns button{padding:0 clamp(14px,5vw,26px)}
+  }
+
+  /* ── 详细模式 ───────────────────────── */
+  .detail{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px}
+  @media (orientation:landscape){
+    .detail{display:grid;grid-template-columns:minmax(210px,30%) 1fr;grid-template-rows:auto 1fr;
+            grid-template-areas:"clock list" "duel list"}
+    .detail .clockbar{grid-area:clock}
+    .detail .duel{grid-area:duel;align-self:start}
+    .detail .plist{grid-area:list}
+  }
+
+  .clockbar{
+    display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--r);padding:6px 10px;flex:0 0 auto;min-width:0;
+  }
+  .clockbar .t{flex:1;min-width:0;font-size:clamp(26px,6.4vw,42px);font-weight:700;line-height:1;
+              font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  .clockbar .t.low{color:var(--bad);animation:blink 1s steps(2,end) infinite}
+  .cbtns{display:flex;gap:6px;flex:0 0 auto}
+  .cbtns button{
+    height:40px;padding:0 14px;border-radius:11px;background:var(--panel-2);border:1px solid var(--line);
+    font-size:13.5px;font-weight:600;
+  }
+  .cbtns button.run{background:#12301f;border-color:#1f5c37;color:var(--ok)}
+  @media (orientation:landscape){
+    .clockbar{flex-direction:column;align-items:stretch;gap:7px;padding:8px 10px}
+    .clockbar .t{text-align:center;font-size:clamp(30px,4.6vw,46px)}
+    .cbtns{display:grid;grid-template-columns:1fr 1fr}
+  }
+
+  .duel{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:0 0 auto;min-width:0}
+  .side{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:7px 10px;
+    display:flex;flex-direction:column;gap:3px;min-width:0;
+  }
+  .side .lbl{font-size:11px;color:var(--dim);letter-spacing:.08em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .side .lbl input{
+    background:transparent;border:0;outline:none;color:var(--dim);font-size:16px;width:100%;padding:0;
+  }
+  .side b{font-size:clamp(26px,8vw,38px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+  .side.me{--tint:var(--a)}
+  .side.me b{color:var(--a)}
+  .side.them b{color:var(--b)}
+  .side .note{font-size:11px;color:var(--dim)}
+  .mini{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:2px}
+  .mini button{
+    height:30px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line);
+    font-size:12px;font-weight:700;padding:0;
+  }
+  .mini button:active{background:#233245}
+
+  .plist{
+    flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    display:grid;gap:8px;align-content:start;padding-right:2px;
+    grid-template-columns:repeat(auto-fill,minmax(280px,1fr));
+  }
+  .pcard{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;
+    display:flex;flex-direction:column;gap:6px;min-width:0;
+  }
+  .prow{display:flex;align-items:center;gap:8px;min-width:0}
+  .pno{
+    min-width:36px;height:34px;padding:0 6px;border-radius:10px;background:#0d1722;border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--dim);
+    font-variant-numeric:tabular-nums;flex:0 0 auto;
+  }
+  .pname{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ppts{font-size:23px;font-weight:700;color:var(--warn);font-variant-numeric:tabular-nums;min-width:2.1em;text-align:right}
+  .pmore{
+    width:34px;height:34px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line);
+    font-size:16px;color:var(--dim);flex:0 0 auto;line-height:1;
+  }
+  .pcard.open .pmore{color:var(--txt);background:#233245}
+  .pscore{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .pscore button{
+    height:clamp(44px,10vw,56px);border-radius:11px;background:var(--panel-2);border:1px solid var(--line);
+    font-weight:700;font-size:15px;transition:transform .06s;
+  }
+  .pscore button:active{transform:scale(.95);background:var(--a);color:#08101a;border-color:var(--a)}
+  .pscore button[data-act=undo]{color:var(--dim);font-size:16px}
+  .pstats{display:none;grid-template-columns:1fr 1fr;gap:6px;padding-top:6px;border-top:1px dashed var(--line)}
+  .pcard.open .pstats{display:grid}
+  .stat{
+    display:flex;align-items:center;justify-content:space-between;gap:4px;background:#0e1723;
+    border:1px solid var(--line);border-radius:10px;padding:3px 5px;min-width:0;
+  }
+  .stat span{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stat b{font-size:14px;font-variant-numeric:tabular-nums;min-width:1.5em;text-align:center}
+  .stat button{width:28px;height:28px;border-radius:8px;background:var(--panel-2);font-size:15px;line-height:1;flex:0 0 auto;color:var(--dim)}
+  .stat button:active{color:var(--txt);background:#233245}
+
+  .empty{
+    grid-column:1/-1;color:var(--dim);font-size:13px;text-align:center;padding:26px 12px;line-height:1.7;
+  }
+
+  /* ── 菜单 / 弹窗 ────────────────────── */
+  .menu{
+    position:fixed;right:8px;top:calc(52px + env(safe-area-inset-top));z-index:60;
+    background:#131d2a;border:1px solid var(--line);border-radius:14px;padding:6px;min-width:158px;
+    box-shadow:0 14px 44px rgba(0,0,0,.55);display:flex;flex-direction:column;
+  }
+  .menu[hidden]{display:none}
+  .menu button{height:42px;border-radius:10px;text-align:left;padding:0 12px;font-size:14px}
+  .menu button:active{background:var(--panel-2)}
+  .menu hr{border:0;border-top:1px solid var(--line-2);margin:4px 6px}
+
+  dialog{
+    background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:18px;
+    padding:16px;width:min(92vw,380px);max-height:86dvh;overflow:auto;font-size:14px;
+  }
+  dialog::backdrop{background:rgba(0,0,0,.62)}
+  dialog h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--dim);letter-spacing:.1em}
+  dialog label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line-2);font-size:13.5px}
+  dialog input[type=number]{
+    width:76px;background:#0b1219;border:1px solid var(--line);color:var(--txt);
+    border-radius:9px;padding:8px;text-align:center;font-size:16px;outline:none;
+  }
+  dialog input[type=checkbox]{width:20px;height:20px;accent-color:var(--ok)}
+  dialog textarea{
+    width:100%;background:#0b1219;border:1px solid var(--line);color:var(--txt);border-radius:11px;
+    padding:10px;font-size:16px;line-height:1.5;outline:none;resize:vertical;
+  }
+  dialog textarea:focus{border-color:#2b4359}
+  dialog menu{display:flex;gap:8px;margin:14px 0 0;padding:0}
+  dialog menu button{flex:1;height:44px;border-radius:12px;background:var(--panel-2);border:1px solid var(--line);font-size:14px}
+  dialog menu button[value=ok]{background:#12301f;border-color:#1f5c37;color:var(--ok);font-weight:600}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .row2 button{height:42px;border-radius:11px;background:var(--panel-2);border:1px solid var(--line);font-size:13.5px}
+  .roslist{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+  .rositem{display:flex;align-items:center;gap:8px;background:#0e1723;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+  .rositem .n{min-width:34px;height:28px;padding:0 6px;border-radius:8px;background:var(--panel-2);
+    display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--dim)}
+  .rositem .nm{flex:1;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rositem button{width:30px;height:30px;border-radius:8px;background:var(--panel-2);color:var(--dim);font-size:15px}
+
+  .padd{
+    display:flex;align-items:center;justify-content:center;min-height:66px;border-radius:14px;
+    background:transparent;border:1px dashed #2b3d55;color:var(--dim);font-size:27px;line-height:1;
+  }
+  .padd:active{background:#101a26;color:var(--txt);border-color:#3d5a7a}
+  .addrow{display:flex;gap:8px;align-items:center}
+  .addrow input{
+    background:#0b1219;border:1px solid var(--line);color:var(--txt);border-radius:11px;
+    padding:10px;font-size:16px;outline:none;min-width:0;
+  }
+  #addName{flex:1}
+  #addNo{width:76px;text-align:center}
+  .addrow button{
+    height:44px;padding:0 16px;border-radius:11px;background:#12301f;border:1px solid #1f5c37;
+    color:var(--ok);font-size:14px;font-weight:600;flex:0 0 auto;
+  }
+  .addmore{margin-top:10px}
+  .addmore button{width:100%;height:40px;border-radius:11px;background:var(--panel-2);border:1px solid var(--line);font-size:13px;color:var(--dim)}
+
+  /* ── 覆盖层（历史 / 单场） ──────────── */
+  .overlay{
+    position:fixed;inset:0;z-index:80;background:var(--bg);display:none;flex-direction:column;
+    padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
+            calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  }
+  .overlay.show{display:flex}
+  .obar{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:2px 0 10px}
+  .obar b{flex:1;text-align:center;font-size:15px;font-weight:600}
+  .obar button{height:38px;padding:0 14px;border-radius:11px;background:var(--panel);color:var(--dim);font-size:13.5px}
+  .obar button:active{color:var(--txt)}
+  .hbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  .chartbox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 8px 4px;margin-bottom:10px}
+  .chartbox .ctitle{font-size:11.5px;color:var(--dim);letter-spacing:.08em;padding:0 4px 6px;display:flex;justify-content:space-between}
+  .chartbox svg{display:block;width:100%;height:auto}
+  .hitem{
+    display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;
+    background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px 12px;margin-bottom:8px;
+  }
+  .hitem .d{font-size:11.5px;color:var(--dim)}
+  .hitem .s{text-align:right;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+  .hitem .s .win{color:var(--ok)}
+  .hitem .s .lose{color:var(--bad)}
+  .hitem .o{font-size:12.5px;color:var(--dim);grid-column:1/-1}
+
+  .tbl{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+  .tbl th,.tbl td{padding:7px 4px;border-bottom:1px solid var(--line-2);text-align:right;white-space:nowrap}
+  .tbl th:first-child,.tbl td:first-child{text-align:left}
+  .tbl th{color:var(--dim);font-weight:500;font-size:11px}
+  .tbl tr td:first-child{color:var(--txt)}
+
+  .toast{
+    position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);
+    background:#1b2735;border:1px solid var(--line);color:var(--txt);font-size:13px;padding:10px 16px;border-radius:12px;
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:120;max-width:86vw;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  body[data-mode=simple] .detail{display:none}
+  body[data-mode=detail] .board{display:none}
+</style>
+</head>
+<body data-mode="simple">
+<div class="app">
+  <header class="bar">
+    <div class="period">
+      <button id="pMinus" aria-label="上一节">−</button>
+      <b id="pLabel">第 1 节</b>
+      <button id="pPlus" aria-label="下一节">+</button>
+    </div>
+    <div class="modes">
+      <button data-mode="simple">简明</button>
+      <button data-mode="detail">详细</button>
+    </div>
+    <button class="more" id="btnMore" aria-label="更多">⋯</button>
+  </header>
+
+  <!-- 简明模式 -->
+  <main class="board" id="viewSimple">
+    <section class="team a" id="teamA">
+      <input class="tname" id="nameA" maxlength="8" value="主队" aria-label="主队名称" spellcheck="false">
+      <div class="score" id="scoreA">0</div>
+      <div class="plus">
+        <button data-add="1">+1</button>
+        <button data-add="2">+2</button>
+        <button data-add="3">+3</button>
+      </div>
+      <div class="sub">
+        <button class="minus" data-add="-1">−1</button>
+        <div class="foul">
+          <button data-foul="-1" aria-label="犯规减一">−</button>
+          <span>犯规 <b id="foulA">0</b></span>
+          <button data-foul="1" aria-label="犯规加一">+</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="clock">
+      <div class="time" id="time">10:00</div>
+      <div class="tbtns">
+        <button id="btnStart">开始</button>
+        <button id="btnZero">清零</button>
+      </div>
+    </section>
+
+    <section class="team b" id="teamB">
+      <input class="tname" id="nameB" maxlength="8" value="客队" aria-label="客队名称" spellcheck="false">
+      <div class="score" id="scoreB">0</div>
+      <div class="plus">
+        <button data-add="1">+1</button>
+        <button data-add="2">+2</button>
+        <button data-add="3">+3</button>
+      </div>
+      <div class="sub">
+        <button class="minus" data-add="-1">−1</button>
+        <div class="foul">
+          <button data-foul="-1" aria-label="犯规减一">−</button>
+          <span>犯规 <b id="foulB">0</b></span>
+          <button data-foul="1" aria-label="犯规加一">+</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 详细模式 -->
+  <main class="detail" id="viewDetail">
+    <div class="clockbar">
+      <div class="t" id="time2">10:00</div>
+      <div class="cbtns">
+        <button id="btnStart2">开始</button>
+        <button id="btnZero2">清零</button>
+      </div>
+    </div>
+    <div class="duel">
+      <div class="side me">
+        <span class="lbl" id="myLbl">主队</span>
+        <b id="dA">0</b>
+        <span class="note" id="myNote">队犯 0</span>
+      </div>
+      <div class="side them">
+        <span class="lbl"><input id="dOppo" maxlength="8" value="客队" aria-label="对手名称" spellcheck="false"></span>
+        <b id="dB">0</b>
+        <div class="mini">
+          <button data-opp="-1">−1</button>
+          <button data-opp="1">+1</button>
+          <button data-opp="2">+2</button>
+          <button data-opp="3">+3</button>
+        </div>
+      </div>
+    </div>
+    <div class="plist" id="plist"></div>
+  </main>
+</div>
+
+<div class="menu" id="menu" hidden>
+  <button data-m="roster">球员名单</button>
+  <button data-m="save">保存本场</button>
+  <button data-m="history">历史记录</button>
+  <hr>
+  <button data-m="settings">设置</button>
+  <button data-m="full">全屏</button>
+  <button data-m="reset">复位</button>
+</div>
+
+<!-- 设置 -->
+<dialog id="dlgSet">
+  <form method="dialog">
+    <h3>设置</h3>
+    <label>每节时长（分钟）<input id="setMin" type="number" min="1" max="30" step="1" value="10"></label>
+    <label>每节分数线（累计，0=关）<input id="setTarget" type="number" min="0" max="199" step="1" value="0"></label>
+      <label>常规节数<input id="setPeriods" type="number" min="1" max="10" step="1" value="4"></label>
+    <label>结束提示音<input id="setSound" type="checkbox" checked></label>
+    <label>点击震动<input id="setVibe" type="checkbox" checked></label>
+    <menu>
+      <button value="cancel">取消</button>
+      <button id="setOk" value="ok">保存</button>
+    </menu>
+  </form>
+</dialog>
+
+<!-- 球员名单 -->
+<dialog id="dlgRoster">
+  <form method="dialog" id="rosterForm">
+    <h3>球员名单（我方）</h3>
+    <textarea id="rosterText" rows="5" placeholder="每行一个：号码 姓名&#10;7 张三&#10;11 李四&#10;&#10;也可以只写号码：&#10;23"></textarea>
+    <div class="row2">
+      <button type="button" id="rosReplace">替换名单</button>
+      <button type="button" id="rosAppend">追加</button>
+    </div>
+    <div class="roslist" id="rosList"></div>
+    <menu><button value="ok">完成</button></menu>
+  </form>
+</dialog>
+
+<!-- 添加球员 -->
+<dialog id="dlgAdd">
+  <form method="dialog" id="addForm">
+    <h3>添加球员</h3>
+    <div class="addrow">
+      <input id="addName" maxlength="8" placeholder="姓名" autocomplete="off" />
+      <input id="addNo" maxlength="3" placeholder="号码" inputmode="numeric" autocomplete="off" />
+      <button id="addOk" value="ok">完成</button>
+    </div>
+    <div class="addmore"><button type="button" id="addBatch">批量导入 / 管理名单</button></div>
+  </form>
+</dialog>
+
+<!-- 历史记录 -->
+<section class="overlay" id="viewHistory">
+  <header class="obar">
+    <button id="histBack">‹ 返回</button>
+    <b>历史记录</b>
+    <button id="histClear">清空</button>
+  </header>
+  <div class="hbody">
+    <div class="chartbox" id="histChart"></div>
+    <div id="histList"></div>
+  </div>
+</section>
+
+<!-- 单场详情 -->
+<section class="overlay" id="viewGame">
+  <header class="obar">
+    <button id="gameBack">‹ 返回</button>
+    <b id="gameTitle">单场</b>
+    <button id="gameDel">删除</button>
+  </header>
+  <div class="hbody" id="gameBody"></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var K_STATE = 'bball.v2', K_GAMES = 'bball.games';
+  var DEF = {
+    mode: 'simple',
+    names: ['主队', '客队'],
+    score: [0, 0],
+    extra: 0,
+    foul: [0, 0],
+    players: [],
+    seeded: false,
+    period: 1,
+    poss: -1,
+    quarter: 600000,
+    rem: 600000,
+    sound: true,
+    vibe: true,
+    target: 0,
+    totalPeriods: 4,
+    finished: false,
+    gameId: '',
+    startedAt: 0,
+    timeline: []
+  };
+
+  var S = loadState();
+  var GAMES = loadGames();
+  var running = false, endAt = 0, raf = 0, wakeLock = null, saveT = 0, toastT = 0;
+  var curGameId = null;
+
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  /* ══ 存取 ══════════════════════════ */
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  function loadState() {
+    var base = clone(DEF);
+    try {
+      var raw = localStorage.getItem(K_STATE);
+      if (raw) {
+        var o = JSON.parse(raw);
+        if (o && typeof o === 'object') for (var k in base) if (k in o) base[k] = o[k];
+      }
+    } catch (e) {}
+    if (!Array.isArray(base.players)) base.players = [];
+    if (!base.seeded && !base.players.length) {
+      base.players = ['一号位', '二号位', '三号位', '四号位', '五号位'].map(function (n) {
+        return mkPlayer({ no: '', name: n });
+      });
+    }
+    base.seeded = true;
+    return base;
+  }
+
+  function loadGames() {
+    try {
+      var a = JSON.parse(localStorage.getItem(K_GAMES) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(function () {
+      try { localStorage.setItem(K_STATE, JSON.stringify(S)); } catch (e) {}
+    }, 120);
+  }
+
+  function saveGames() {
+    try { localStorage.setItem(K_GAMES, JSON.stringify(GAMES.slice(0, 80))); } catch (e) {}
+  }
+
+  function toast(msg) {
+    var el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  }
+
+  /* ══ 派生数据 ══════════════════════ */
+  function pts(p) { return (p.ftm || 0) + (p.p2 || 0) * 2 + (p.p3 || 0) * 3; }
+  function myPts() { return S.players.reduce(function (s, p) { return s + pts(p); }, 0); }
+  function myFouls() { return S.players.reduce(function (s, p) { return s + (p.pf || 0); }, 0); }
+
+  function scoreOf(i) {
+    if (i === 1) return S.score[1];
+    return S.mode === 'detail' ? myPts() + S.extra : S.score[0];
+  }
+  function foulOf(i) {
+    if (i === 1) return S.foul[1];
+    return S.mode === 'detail' ? myFouls() : S.foul[0];
+  }
+  function byId(id) {
+    for (var i = 0; i < S.players.length; i++) if (S.players[i].id === id) return S.players[i];
+    return null;
+  }
+  function periodText(p) { return p <= S.totalPeriods ? '第 ' + p + ' 节' : '加时 ' + (p - S.totalPeriods); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /* ══ 计时 ══════════════════════════ */
+  function fmt(ms) {
+    var s = Math.ceil(Math.max(0, ms) / 1000);
+    var m = Math.floor(s / 60), r = s % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  function renderClock() {
+    var txt = fmt(S.rem), low = running && S.rem <= 30000 && S.rem > 0;
+    var t1 = $('#time'), t2 = $('#time2');
+    t1.textContent = txt; t2.textContent = txt;
+    t1.classList.toggle('low', low); t2.classList.toggle('low', low);
+    var label = S.finished ? '\u5df2\u7ed3\u675f' : (running ? '暂停' : '开始');
+    var b1 = $('#btnStart'), b2 = $('#btnStart2');
+    b1.textContent = label; b2.textContent = label;
+    b1.classList.toggle('run', running); b2.classList.toggle('run', running);
+  }
+
+  function loop() {
+    S.rem = Math.max(0, endAt - performance.now());
+    renderClock();
+    if (S.rem <= 0) {
+      running = false;
+      renderClock();
+      buzz();
+      save();
+      if (S.period >= S.totalPeriods) endGame();
+      else toast(periodText(S.period) + '\u7ed3\u675f');
+      return;
+    }
+    raf = requestAnimationFrame(loop);
+  }
+
+  function startTimer() {
+    if (running || S.rem <= 0 || S.finished) return;
+    endAt = performance.now() + S.rem;
+    running = true;
+    if (!S.startedAt) S.startedAt = Date.now();
+    renderClock();
+    keepAwake();
+    raf = requestAnimationFrame(loop);
+  }
+
+  function pauseTimer() {
+    if (!running) return;
+    S.rem = Math.max(0, endAt - performance.now());
+    running = false;
+    cancelAnimationFrame(raf);
+    renderClock();
+    save();
+  }
+
+  function toggleTimer() { running ? pauseTimer() : startTimer(); }
+
+  function keepAwake() {
+    if (!('wakeLock' in navigator) || wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (l) {
+      wakeLock = l;
+      l.addEventListener('release', function () { wakeLock = null; });
+    }).catch(function () {});
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && running) keepAwake();
+  });
+
+  /* ══ 音效 ══════════════════════════ */
+  var ac = null;
+  function audio() {
+    if (!S.sound) return null;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      return ac;
+    } catch (e) { return null; }
+  }
+  function buzz() {
+    var a = audio();
+    if (!a) return;
+    [0, 0.28].forEach(function (d) {
+      var t = a.currentTime + d;
+      var o = a.createOscillator(), g = a.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(880, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      o.connect(g).connect(a.destination);
+      o.start(t); o.stop(t + 0.24);
+    });
+  }
+  function tick() {
+    var a = audio();
+    if (!a) return;
+    var t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(720, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(a.destination);
+    o.start(t); o.stop(t + 0.14);
+  }
+  function vibe(ms) {
+    if (!S.vibe) return;
+    if (navigator.vibrate) navigator.vibrate(ms || 12);
+  }
+
+  /* ══ 时间线 & 节次 ═════════════════ */
+  function pushTimeline() {
+    if (!S.startedAt) S.startedAt = Date.now();
+    var t = Math.round((Date.now() - S.startedAt) / 1000);
+    var last = S.timeline[S.timeline.length - 1];
+    var a = scoreOf(0), b = scoreOf(1);
+    if (last && last.a === a && last.b === b) return;
+    S.timeline.push({ t: t, a: a, b: b });
+    if (S.timeline.length > 600) S.timeline.shift();
+  }
+
+  function nextPeriod() {
+    if (S.period >= 10) { toast('已经到最后一个加时'); return; }
+    S.period++;
+    S.finished = false;
+    if (running) pauseTimer();
+    S.rem = S.quarter;
+    buzz();
+    render();
+    save();
+  }
+
+  function checkTarget() {
+    if (!S.target) return;
+    var top = Math.max(scoreOf(0), scoreOf(1));
+    if (top < S.target) return;
+
+    // 累计制：第 n 节的门槛是 target * n（30 / 60 / 90 …）
+    var want = Math.floor(top / S.target) + 1;
+
+    if (want > S.totalPeriods) {
+      endGame('\u7d2f\u8ba1\u5230 ' + (S.target * S.totalPeriods) + ' \u5206');
+      return;
+    }
+
+    if (want > 10) want = 10;
+    if (want <= S.period) return;
+
+    S.period = want;
+    if (running) pauseTimer();
+    S.rem = S.quarter;
+    buzz();
+    render();
+    save();
+    toast('累计到 ' + (S.target * (want - 1)) + ' 分，进入' + periodText(want));
+  }
+
+  /* ══ 渲染 ══════════════════════════ */
+  function render() {
+    var a = scoreOf(0), b = scoreOf(1);
+
+    $('#pLabel').textContent = periodText(S.period);
+
+    $('#scoreA').textContent = a;
+    $('#scoreB').textContent = b;
+    $('#foulA').textContent = foulOf(0);
+    $('#foulB').textContent = foulOf(1);
+    if (document.activeElement !== $('#nameA')) $('#nameA').value = S.names[0];
+    if (document.activeElement !== $('#nameB')) $('#nameB').value = S.names[1];
+
+    $('#dA').textContent = a;
+    $('#dB').textContent = b;
+    $('#myLbl').textContent = S.names[0];
+    if (document.activeElement !== $('#dOppo')) $('#dOppo').value = S.names[1];
+    $('#myNote').textContent = '队犯 ' + foulOf(0) + (S.extra ? ' · 未分配 ' + S.extra + ' 分' : '');
+
+    syncPlayers();
+    renderClock();
+
+    $$('.modes button').forEach(function (x) { x.classList.toggle('on', x.dataset.mode === S.mode); });
+    document.body.dataset.mode = S.mode;
+  }
+
+  function statHTML(k, label) {
+    return '<div class="stat"><span>' + label + '</span>' +
+      '<button data-act="d" data-k="' + k + '">−</button>' +
+      '<b data-k="' + k + '">0</b>' +
+      '<button data-act="i" data-k="' + k + '">+</button></div>';
+  }
+
+  function buildPlayers() {
+    var box = $('#plist');
+    box.innerHTML = '';
+    if (!S.players.length) {
+      box.innerHTML = '<div class="empty">还没有球员。<br>点下面的 ＋ 添加，或用批量导入。</div>';
+    }
+    S.players.forEach(function (p) {
+      var card = document.createElement('div');
+      card.className = 'pcard';
+      card.dataset.id = p.id;
+      card.innerHTML =
+        '<div class="prow">' +
+          '<span class="pno">' + esc(p.no || '–') + '</span>' +
+          '<span class="pname">' + esc(p.name || '—') + '</span>' +
+          '<span class="ppts" data-k="pts">0</span>' +
+          '<button class="pmore" data-act="more" aria-label="详细数据">≡</button>' +
+        '</div>' +
+        '<div class="pscore">' +
+          '<button data-act="s" data-v="1">+1</button>' +
+          '<button data-act="s" data-v="2">+2</button>' +
+          '<button data-act="s" data-v="3">+3</button>' +
+          '<button data-act="undo" aria-label="撤销上一次">↺</button>' +
+        '</div>' +
+        '<div class="pstats">' +
+          statHTML('ftm', '罚中') + statHTML('fsm', '罚丢') +
+          statHTML('p2', '2分') + statHTML('p3', '3分') +
+          statHTML('stl', '抢断') + statHTML('to', '失误') + statHTML('pf', '犯规') +
+        '</div>';
+      box.appendChild(card);
+    });
+
+    var add = document.createElement('button');
+    add.className = 'padd';
+    add.id = 'pAdd';
+    add.type = 'button';
+    add.setAttribute('aria-label', '添加球员');
+    add.textContent = '＋';
+    box.appendChild(add);
+  }
+
+  function syncPlayers() {
+    if (S.mode !== 'detail') return;
+    $$('#plist .pcard').forEach(function (card) {
+      var p = byId(card.dataset.id);
+      if (!p) return;
+      var pe = card.querySelector('.ppts');
+      if (pe) pe.textContent = pts(p);
+      $$('b[data-k]', card).forEach(function (el) {
+        el.textContent = p[el.dataset.k] || 0;
+      });
+    });
+  }
+
+  /* ══ 计分 ══════════════════════════ */
+  function changed(scoreMoved) {
+    if (S.mode === 'detail') S.score[0] = myPts() + S.extra;
+    if (scoreMoved) pushTimeline();
+    render();
+    save();
+    if (scoreMoved) checkTarget();
+    if (S.finished) refreshRecord();
+  }
+
+  function addPlayerScore(p, v) {
+    if (v === 1) { p.ftm = (p.ftm || 0) + 1; p.last = 'ftm'; }
+    else if (v === 2) { p.p2 = (p.p2 || 0) + 1; p.last = 'p2'; }
+    else { p.p3 = (p.p3 || 0) + 1; p.last = 'p3'; }
+    tick(); vibe();
+    changed(true);
+  }
+
+  function undoPlayer(p) {
+    var k = p.last;
+    if (!k || !p[k]) { toast('这名球员还没有可撤销的得分'); return; }
+    p[k]--;
+    p.last = null;
+    vibe();
+    changed(true);
+  }
+
+  function setMode(m) {
+    if (m === S.mode) return;
+    if (m === 'detail') {
+      S.extra = Math.max(0, S.score[0] - myPts());
+      S.mode = 'detail';
+      S.score[0] = myPts() + S.extra;
+      buildPlayers();
+      if (!S.players.length) {
+        render(); save();
+        toast('先导入球员名单才能记录球员数据');
+        openRoster();
+        return;
+      }
+    } else {
+      S.score[0] = myPts() + S.extra;
+      S.foul[0] = myFouls();
+      S.mode = 'simple';
+    }
+    if (running) pauseTimer();
+    render();
+    save();
+  }
+
+  /* ══ 名单 ══════════════════════════ */
+  function parseRoster(text) {
+    return String(text).split(/[\n\r;；]+/).map(function (s) { return s.trim(); })
+      .filter(Boolean).map(function (line) {
+        var m = line.match(/^(\d{1,3})\s*[.、,:：\-—\s]\s*(.*)$/);
+        if (m) return { no: m[1], name: (m[2] || '').trim() };
+        var only = line.match(/^(\d{1,3})$/);
+        if (only) return { no: only[1], name: '' };
+        return { no: '', name: line };
+      });
+  }
+
+  function mkPlayer(o) {
+    return {
+      id: uid(), no: o.no || '', name: o.name || '',
+      ftm: 0, fsm: 0, p2: 0, p3: 0, stl: 0, to: 0, pf: 0, last: null
+    };
+  }
+
+  function renderRosList() {
+    var box = $('#rosList');
+    if (!S.players.length) { box.innerHTML = '<div class="empty" style="padding:10px">名单是空的</div>'; return; }
+    box.innerHTML = S.players.map(function (p) {
+      return '<div class="rositem" data-id="' + p.id + '">' +
+        '<span class="n">' + esc(p.no || '–') + '</span>' +
+        '<span class="nm">' + esc(p.name || '—') + '</span>' +
+        '<button data-ros-del="' + p.id + '" aria-label="删除">✕</button></div>';
+    }).join('');
+  }
+
+  function openRoster() {
+    renderRosList();
+    $('#rosterText').value = S.players.map(function (p) {
+      return (p.no ? p.no + ' ' : '') + (p.name || '');
+    }).filter(Boolean).join('\n');
+    showDlg('#dlgRoster');
+  }
+
+  function showDlg(sel) {
+    var d = $(sel);
+    if (d.showModal) { try { d.showModal(); return; } catch (e) {} }
+    d.setAttribute('open', '');
+  }
+
+  function closeDlg(sel) {
+    var d = $(sel);
+    if (d.close) { try { d.close(); } catch (e) {} }
+    d.removeAttribute('open');
+  }
+
+  /* ══ 记录 ══════════════════════════ */
+  function saveGame() {
+    var g = {
+      id: uid(),
+      at: Date.now(),
+      mode: S.mode,
+      name: S.names[0],
+      oppo: S.names[1],
+      a: scoreOf(0),
+      b: scoreOf(1),
+      period: S.period,
+      players: S.players.map(function (p) {
+        return { no: p.no, name: p.name, ftm: p.ftm, fsm: p.fsm, p2: p.p2, p3: p.p3, stl: p.stl, to: p.to, pf: p.pf };
+      }),
+      timeline: clone(S.timeline)
+    };
+    var idx = -1;
+    if (S.gameId) {
+      for (var i = 0; i < GAMES.length; i++) if (GAMES[i].id === S.gameId) { idx = i; break; }
+    }
+    if (idx >= 0) {
+      g.id = S.gameId;
+      g.at = GAMES[idx].at;
+      GAMES[idx] = g;
+    } else {
+      GAMES.unshift(g);
+      S.gameId = g.id;
+    }
+    GAMES = GAMES.slice(0, 80);
+    saveGames();
+    toast('本场已保存（' + g.a + ' : ' + g.b + '）');
+    return g;
+  }
+
+  function refreshRecord() {
+    if (!S.gameId) return;
+    for (var i = 0; i < GAMES.length; i++) {
+      if (GAMES[i].id !== S.gameId) continue;
+      var g = GAMES[i];
+      g.a = scoreOf(0);
+      g.b = scoreOf(1);
+      g.period = S.period;
+      g.players = S.players.map(function (p) {
+        return { no: p.no, name: p.name, ftm: p.ftm, fsm: p.fsm, p2: p.p2, p3: p.p3, stl: p.stl, to: p.to, pf: p.pf };
+      });
+      g.timeline = clone(S.timeline);
+      saveGames();
+      return;
+    }
+  }
+
+  function endGame(reason) {
+    if (S.finished) return;
+    if (running) pauseTimer();
+    S.finished = true;
+    var g = saveGame();
+    render();
+    save();
+    toast((reason || '\u6bd4\u8d5b\u7ed3\u675f') + '\uff0c\u5df2\u81ea\u52a8\u4fdd\u5b58 ' + g.a + ' : ' + g.b);
+  }
+
+  function fmtDate(ts) {
+    var d = new Date(ts);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return (d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  /* ══ 折线图 ════════════════════════ */
+  function chartSVG(series, unit) {
+    var pts = [];
+    series.forEach(function (s) { s.points.forEach(function (p) { pts.push(p); }); });
+    if (!pts.length) return '<div class="empty">还没有数据</div>';
+
+    var W = 600, H = 210, PL = 30, PR = 10, PT = 12, PB = 20;
+    var xs = pts.map(function (p) { return p[0]; });
+    var ys = pts.map(function (p) { return p[1]; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var y0 = 0, y1 = Math.max.apply(null, ys);
+    if (x1 === x0) { x1 = x0 + 1; }
+    if (y1 === y0) { y1 = y0 + 1; }
+    y1 = Math.ceil(y1 * 1.1);
+
+    function sx(v) { return PL + (v - x0) / (x1 - x0) * (W - PL - PR); }
+    function sy(v) { return H - PB - (v - y0) / (y1 - y0) * (H - PT - PB); }
+
+    var grid = '', i, yv;
+    for (i = 0; i <= 3; i++) {
+      yv = y1 * i / 3;
+      var yy = sy(yv).toFixed(1);
+      grid += '<line x1="' + PL + '" y1="' + yy + '" x2="' + (W - PR) + '" y2="' + yy + '" stroke="#1c2a3d" stroke-width="1"/>';
+      grid += '<text x="' + (PL - 6) + '" y="' + (+yy + 4).toFixed(1) + '" fill="#5d7391" font-size="11" text-anchor="end">' + Math.round(yv) + '</text>';
+    }
+
+    var paths = series.map(function (s) {
+      if (!s.points.length) return '';
+      var d = s.points.map(function (p, idx) {
+        return (idx ? 'L' : 'M') + sx(p[0]).toFixed(1) + ' ' + sy(p[1]).toFixed(1);
+      }).join(' ');
+      var dots = s.points.length <= 24 ? s.points.map(function (p) {
+        return '<circle cx="' + sx(p[0]).toFixed(1) + '" cy="' + sy(p[1]).toFixed(1) + '" r="3" fill="' + s.color + '"/>';
+      }).join('') : '';
+      return '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2.4" ' +
+        'stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>' + dots;
+    }).join('');
+
+    var legend = series.map(function (s) {
+      return '<span style="color:' + s.color + '">● ' + esc(s.name) + '</span>';
+    }).join('&nbsp;&nbsp;');
+
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img">' +
+      grid + paths + '</svg>' +
+      '<div class="ctitle" style="justify-content:flex-start;gap:12px">' + legend +
+      (unit ? '<span style="margin-left:auto">' + esc(unit) + '</span>' : '') + '</div>';
+  }
+
+  /* ══ 历史界面 ══════════════════════ */
+  function openHistory() {
+    $('#viewHistory').classList.add('show');
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var box = $('#histChart');
+    if (!GAMES.length) {
+      box.innerHTML = '<div class="empty">还没有保存过场次。<br>比完一场点 ⋯ →「保存本场」。</div>';
+      $('#histList').innerHTML = '';
+      return;
+    }
+    var chrono = GAMES.slice(0, 12).slice().reverse();
+    if (chrono.length < 2) {
+      box.innerHTML = '<div class="empty">再保存一场就能看到走势曲线了</div>';
+    } else {
+      var sa = [], sb = [];
+      chrono.forEach(function (g, i) { sa.push([i, g.a]); sb.push([i, g.b]); });
+      box.innerHTML = '<div class="ctitle"><span>最近 ' + chrono.length + ' 场总分走势</span></div>' +
+        '<div id="histSvg"></div>';
+      $('#histSvg').innerHTML = chartSVG([
+        { name: S.names[0] || '我方', color: '#ff6b3d', points: sa },
+        { name: '对手', color: '#3da5ff', points: sb }
+      ]);
+    }
+
+    $('#histList').innerHTML = GAMES.map(function (g) {
+      var win = g.a > g.b, tie = g.a === g.b;
+      var cls = tie ? '' : (win ? 'win' : 'lose');
+      var tag = tie ? '平' : (win ? '胜' : '负');
+      return '<div class="hitem" data-gid="' + g.id + '">' +
+        '<div class="d">' + fmtDate(g.at) + ' · ' + (g.mode === 'detail' ? '详细' : '简明') + '</div>' +
+        '<div class="s">' + g.a + ' : ' + g.b + ' <span class="' + cls + '">' + tag + '</span></div>' +
+        '<div class="o">对手 ' + esc(g.oppo || '客队') + (g.players && g.players.length ? ' · ' + g.players.length + ' 名球员' : '') + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function openGame(id) {
+    var g = null;
+    for (var i = 0; i < GAMES.length; i++) if (GAMES[i].id === id) g = GAMES[i];
+    if (!g) return;
+    curGameId = id;
+    $('#gameTitle').textContent = fmtDate(g.at) + ' · ' + g.a + ':' + g.b;
+
+    var html = '';
+
+    if (g.timeline && g.timeline.length > 1) {
+      html += '<div class="chartbox"><div class="ctitle"><span>本场分数变化</span></div><div id="gameSvg"></div></div>';
+    }
+
+    if (g.players && g.players.length) {
+      var rows = g.players.map(function (p) {
+        var pt = (p.ftm || 0) + (p.p2 || 0) * 2 + (p.p3 || 0) * 3;
+        var att = (p.ftm || 0) + (p.fsm || 0);
+        return '<tr><td>' + esc(p.no || '–') + ' ' + esc(p.name || '') + '</td>' +
+          '<td>' + pt + '</td><td>' + (p.ftm || 0) + '/' + att + '</td>' +
+          '<td>' + (p.p2 || 0) + '</td><td>' + (p.p3 || 0) + '</td>' +
+          '<td>' + (p.stl || 0) + '</td><td>' + (p.to || 0) + '</td><td>' + (p.pf || 0) + '</td></tr>';
+      }).join('');
+      html += '<div class="chartbox"><div class="ctitle"><span>球员数据</span></div>' +
+        '<table class="tbl"><thead><tr><th>球员</th><th>得分</th><th>罚球</th><th>2分</th><th>3分</th><th>抢断</th><th>失误</th><th>犯规</th></tr></thead>' +
+        '<tbody>' + rows + '</tbody></table></div>';
+    }
+
+    html += '<div class="chartbox"><div class="ctitle"><span>概况</span></div>' +
+      '<table class="tbl"><tbody>' +
+      '<tr><td>我方</td><td>' + esc(g.name || '') + '</td></tr>' +
+      '<tr><td>对手</td><td>' + esc(g.oppo || '') + '</td></tr>' +
+      '<tr><td>比分</td><td>' + g.a + ' : ' + g.b + '</td></tr>' +
+      '<tr><td>节次</td><td>' + periodText(g.period || 1) + '</td></tr>' +
+      '</tbody></table></div>';
+
+    $('#gameBody').innerHTML = html;
+    if (g.timeline && g.timeline.length > 1) {
+      $('#gameSvg').innerHTML = chartSVG([
+        { name: g.name || '我方', color: '#ff6b3d', points: g.timeline.map(function (p) { return [p.t, p.a]; }) },
+        { name: '对手', color: '#3da5ff', points: g.timeline.map(function (p) { return [p.t, p.b]; }) }
+      ]);
+    }
+    $('#viewGame').classList.add('show');
+  }
+
+  /* ══ 事件绑定 ══════════════════════ */
+  // 简明模式
+  $('#viewSimple').addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t.closest) return;
+    var panel = t.closest('.team');
+    var i = panel === $('#teamA') ? 0 : panel === $('#teamB') ? 1 : -1;
+
+    var add = t.closest('[data-add]');
+    if (add && i >= 0) {
+      var v = parseInt(add.dataset.add, 10);
+      if (i === 0 && S.mode === 'simple') S.score[0] = Math.max(0, S.score[0] + v);
+      else if (i === 1) S.score[1] = Math.max(0, S.score[1] + v);
+      if (v > 0) { tick(); vibe(); }
+      if (v > 0) popScore(i);
+      changed(v > 0);
+      return;
+    }
+    var foul = t.closest('[data-foul]');
+    if (foul && i >= 0) {
+      S.foul[i] = Math.max(0, S.foul[i] + parseInt(foul.dataset.foul, 10));
+      vibe(); render(); save();
+      return;
+    }
+  });
+
+  function popScore(i) {
+    var el = i === 0 ? $('#scoreA') : $('#scoreB');
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  }
+
+  // 详细模式
+  $('#plist').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    var card = btn.closest('.pcard');
+    var p = card && byId(card.dataset.id);
+    if (!p) return;
+    var act = btn.dataset.act;
+    if (act === 'more') { card.classList.toggle('open'); return; }
+    if (act === 's') { addPlayerScore(p, parseInt(btn.dataset.v, 10)); return; }
+    if (act === 'undo') { undoPlayer(p); return; }
+    if (act === 'i') { p[btn.dataset.k] = (p[btn.dataset.k] || 0) + 1; tick(); vibe(); changed(false); return; }
+    if (act === 'd') {
+      var k = btn.dataset.k;
+      if (!p[k]) return;
+      p[k]--;
+      vibe(); changed(false);
+    }
+  });
+
+  $('#viewDetail').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-opp]');
+    if (!b) return;
+    var v = parseInt(b.dataset.opp, 10);
+    S.score[1] = Math.max(0, S.score[1] + v);
+    if (v > 0) { tick(); vibe(); }
+    changed(v > 0);
+  });
+
+  $('#nameA').addEventListener('input', function () {
+    S.names[0] = this.value.trim() || '主队'; save(); $('#myLbl').textContent = S.names[0];
+  });
+  $('#myNote').addEventListener('click', function () {
+    if (!S.extra) return;
+    if (!confirm('清零未分配的 ' + S.extra + ' 分？\n（这部分来自简明模式，不属于任何球员）')) return;
+    S.extra = 0;
+    changed(false);
+    toast('已清零未分配分数');
+  });
+  $('#nameB').addEventListener('input', function () {
+    S.names[1] = this.value.trim() || '客队'; save();
+  });
+  $('#dOppo').addEventListener('input', function () {
+    S.names[1] = this.value.trim() || '客队'; save(); $('#nameB').value = S.names[1];
+  });
+  $$('.tname').forEach(function (el) {
+    el.addEventListener('focus', function () { this.select(); });
+  });
+
+  // 计时按钮
+  ['#btnStart', '#btnStart2'].forEach(function (s) { $(s).addEventListener('click', toggleTimer); });
+  ['#btnZero', '#btnZero2'].forEach(function (s) {
+    $(s).addEventListener('click', function () {
+      if (running) pauseTimer();
+      S.rem = S.quarter;
+      render(); save();
+    });
+  });
+
+  // 节次
+  $('#pPlus').addEventListener('click', nextPeriod);
+  $('#pMinus').addEventListener('click', function () {
+    S.period = Math.max(1, S.period - 1);
+    render(); save();
+  });
+
+  // 模式
+  $$('.modes button').forEach(function (b) {
+    b.addEventListener('click', function () { setMode(b.dataset.mode); });
+  });
+
+  // 菜单
+  var menu = $('#menu');
+  $('#btnMore').addEventListener('click', function (e) {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+  });
+  document.addEventListener('click', function (e) {
+    if (!menu.hidden && !menu.contains(e.target) && e.target !== $('#btnMore')) menu.hidden = true;
+  });
+  menu.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-m]');
+    if (!b) return;
+    menu.hidden = true;
+    var m = b.dataset.m;
+    if (m === 'roster') openRoster();
+    else if (m === 'save') saveGame();
+    else if (m === 'history') openHistory();
+    else if (m === 'settings') openSettings();
+    else if (m === 'full') toggleFull();
+    else if (m === 'reset') resetAll();
+  });
+
+  /* ══ 设置 ══════════════════════════ */
+  function openSettings() {
+    $('#setMin').value = Math.round(S.quarter / 60000);
+    $('#setTarget').value = S.target || 0;
+    $('#setPeriods').value = S.totalPeriods;
+    $('#setSound').checked = S.sound;
+    $('#setVibe').checked = S.vibe;
+    showDlg('#dlgSet');
+  }
+
+  $('#dlgSet').addEventListener('close', function () {
+    if ($('#dlgSet').returnValue !== 'ok') return;
+    var min = Math.min(30, Math.max(1, parseInt($('#setMin').value, 10) || 10));
+    S.quarter = min * 60000;
+    S.target = Math.min(199, Math.max(0, parseInt($('#setTarget').value, 10) || 0));
+    S.totalPeriods = Math.min(10, Math.max(1, parseInt($('#setPeriods').value, 10) || 4));
+    S.sound = $('#setSound').checked;
+    S.vibe = $('#setVibe').checked;
+    if (!running) S.rem = S.quarter;
+    render(); save();
+    if (S.target) {
+      var th = [];
+      for (var i = 1; i <= S.totalPeriods; i++) th.push(S.target * i);
+      toast('设置已保存：分数线 ' + th.join(' / ') + '，到 ' + (S.target * S.totalPeriods) + ' 分结束');
+    } else {
+      toast('设置已保存');
+    }
+  });
+
+  /* ══ 名单导入 ══════════════════════ */
+  $('#rosReplace').addEventListener('click', function () {
+    var list = parseRoster($('#rosterText').value).map(mkPlayer);
+    if (!list.length) { toast('没读到球员'); return; }
+    S.players = list;
+    afterRosterChange('已导入 ' + list.length + ' 名球员');
+  });
+
+  $('#rosAppend').addEventListener('click', function () {
+    var list = parseRoster($('#rosterText').value).map(mkPlayer);
+    if (!list.length) { toast('没读到球员'); return; }
+    S.players = S.players.concat(list);
+    afterRosterChange('已追加 ' + list.length + ' 名球员');
+  });
+
+  function afterRosterChange(msg) {
+    S.seeded = true;
+    S.extra = Math.max(0, S.score[0] - myPts());
+    S.score[0] = myPts() + S.extra;
+    buildPlayers();
+    renderRosList();
+    render();
+    save();
+    toast(msg);
+  }
+
+  $('#rosList').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ros-del]');
+    if (!b) return;
+    var id = b.dataset.rosDel;
+    S.players = S.players.filter(function (p) { return p.id !== id; });
+    afterRosterChange('已删除');
+  });
+
+  /* ══ 添加球员 ══════════════════════ */
+  function openAdd() {
+    $('#addName').value = '';
+    $('#addNo').value = '';
+    showDlg('#dlgAdd');
+    setTimeout(function () { try { $('#addName').focus(); } catch (e) {} }, 80);
+  }
+
+  $('#plist').addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('#pAdd')) openAdd();
+  });
+
+  $('#addBatch').addEventListener('click', function () {
+    closeDlg('#dlgAdd');
+    setTimeout(openRoster, 140);
+  });
+
+  $('#dlgAdd').addEventListener('close', function () {
+    if ($('#dlgAdd').returnValue !== 'ok') return;
+    var name = $('#addName').value.trim();
+    var no = $('#addNo').value.trim();
+    if (!name && !no) return;
+    S.players.push(mkPlayer({ no: no, name: name }));
+    afterRosterChange('已添加 ' + (name || ('#' + no)));
+  });
+
+  /* ══ 全屏 / 复位 ═══════════════════ */
+  function toggleFull() {
+    var d = document;
+    if (!d.fullscreenElement) {
+      var req = d.documentElement.requestFullscreen || d.documentElement.webkitRequestFullscreen;
+      if (req) req.call(d.documentElement).catch(function () { toast('这台设备不支持全屏'); });
+    } else {
+      (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+    }
+  }
+
+  function resetAll() {
+    if (!confirm('复位比分、犯规、球员数据和计时？\n（名单和设置会保留）')) return;
+    if (running) pauseTimer();
+    var names = S.names.slice(), q = S.quarter, t = S.target, snd = S.sound, vib = S.vibe, pls = S.players, tp = S.totalPeriods;
+    S = clone(DEF);
+    S.names = names; S.quarter = q; S.rem = q; S.target = t; S.sound = snd; S.vibe = vib; S.totalPeriods = tp;
+    S.players = pls.map(function (p) {
+      return { id: p.id, no: p.no, name: p.name, ftm: 0, fsm: 0, p2: 0, p3: 0, stl: 0, to: 0, pf: 0, last: null };
+    });
+    S.seeded = true;
+    S.mode = document.body.dataset.mode === 'detail' ? 'detail' : 'simple';
+    buildPlayers();
+    render(); save();
+    toast('已复位');
+  }
+
+  /* ══ 历史界面事件 ══════════════════ */
+  $('#histBack').addEventListener('click', function () { $('#viewHistory').classList.remove('show'); });
+  $('#histClear').addEventListener('click', function () {
+    if (!GAMES.length) return;
+    if (!confirm('清空全部 ' + GAMES.length + ' 场记录？此操作不可恢复。')) return;
+    GAMES = []; saveGames(); renderHistory(); toast('已清空');
+  });
+  $('#histList').addEventListener('click', function (e) {
+    var it = e.target.closest('[data-gid]');
+    if (it) openGame(it.dataset.gid);
+  });
+  $('#gameBack').addEventListener('click', function () { $('#viewGame').classList.remove('show'); });
+  $('#gameDel').addEventListener('click', function () {
+    if (!curGameId) return;
+    if (!confirm('删除这场记录？')) return;
+    GAMES = GAMES.filter(function (g) { return g.id !== curGameId; });
+    saveGames();
+    $('#viewGame').classList.remove('show');
+    renderHistory();
+    toast('已删除');
+  });
+
+  /* ══ 键盘 ══════════════════════════ */
+  document.addEventListener('keydown', function (e) {
+    if (/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); toggleTimer(); }
+  });
+
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  /* ══ 启动 ══════════════════════════ */
+  if (/BballApp/.test(navigator.userAgent)) {
+    var fb = $('.menu button[data-m="full"]');
+    if (fb) fb.style.display = 'none';
+  }
+  buildPlayers();
+  render();
+  if (S.mode === 'detail' && !S.players.length) { /* 保持空列表提示 */ }
+})();
+</script>
+</body>
+</html>
